@@ -1,0 +1,51 @@
+/* 全局样式 */
+@font-face {
+  font-family: "BoundaryFont";
+  src: url("../assets/fonts/MiSans-Regular.ttf") format("truetype");
+}
+
+body {
+  /* 去掉默认边距 */
+  margin: 0;
+  font-family: "BoundaryFont", sans-serif;
+  color: #d8dcd3;
+}
+
+button,
+input {
+  font-family: inherit;
+  color: inherit;
+  /* 去掉移动端浏览器默认的点击高亮 */
+  -webkit-tap-highlight-color: transparent;
+}
+
+
+/* 去掉按钮点击时的边框残留 */
+button:focus,
+select:focus {
+  outline: none;
+}
+
+/* 让html、body和#app占满整个,解决移动端屏幕白边、下滑露白 */
+html,
+body,
+#app {
+  height: 100%;
+}
+
+/* 禁止滚动条和下拉回弹 */
+html,
+body {
+  background: #1d211b;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* 让按钮、输入框和选择框继承字体和颜色，并去掉移动端点击高亮 */
+button,
+input,
+select {
+  font-family: inherit;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
