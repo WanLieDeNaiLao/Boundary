@@ -1,20 +1,53 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { getRecommendedAnime } from '../services/animeService'
+import { invoke } from '@tauri-apps/api/core'
+import type { Anime, AnimeTag } from '../types/anime'
+import TagsDropdown from '../components/TagsDropdown.vue'
 import History_Icon from '../assets/icons/history.svg'
 import AppDropdown from '../components/AppDropdown.vue'
 
 const router = useRouter()
-const Anime_List = ref(getRecommendedAnime()) // 获取推荐动画列表
+const Anime_List = ref<Anime[]>([])
+const Load_Error = ref('')
 
 // 以后加分类，只需要往这个数组里加字符串
-const Categories = ['热门番组', '日常', '原创', '校园', '奇幻', '冒险', '科幻', '恋爱', '运动', '悬疑', '治愈', '搞笑', '战斗', '音乐', '推理', '魔法', '历史', '战争', '美食']
-const Selected_Category = ref('热门番组')
+const Categories = [
+  '全部番剧',
+  'ピンクパイナップル-粉菠萝',
+  'milky',
+  '雷火剑',
+  'PoRO',
+  'バニラ-雪糕社',
+  'QueenBee',
+  'メリー・ジェーン-玛丽简',
+  '鈴木みら乃',
+  '魔人',
+  'nur',
+  'GREENBUNNY-绿兔子',
+  'BOOTLEG',
+  'Whitebear-白熊社',
+  'Discovery',
+  'CollaborationWorks-协作社',
+  'PIXY',
+  'PashminaA',
+  'ちちのや',
+  'ショーテン',
+  'BOMB!-CUTE!-BOMB!',
+  '小社',
+  '泡面番',
+]
+const Selected_Category = ref(Categories[0]) // 默认选择第一个分类
+const All_Tags: AnimeTag[] = ['夯', '顶级', 'NPC', '拉']
+const Selected_Tags = ref<AnimeTag[]>([...All_Tags])
 const Filtered_Anime_List = computed(() => {
-  return Anime_List.value.filter(
-    (anime) => anime.category === Selected_Category.value
-  )
+  return Anime_List.value.filter((anime) => {
+    const matchCategory =
+      Selected_Category.value === '全部番剧' ||
+      anime.category === Selected_Category.value
+
+    return matchCategory && Selected_Tags.value.includes(anime.tag)
+  })
 })
 
 const Scroll_Area = ref<HTMLElement | null>(null)
@@ -29,6 +62,56 @@ function On_Scroll() {
   Collapse_Progress.value = Math.min(1, Math.max(0, top / Collapse_Distance))
   Is_Compact.value = top >= Collapse_Distance
 }
+
+async function Load_Anime_List() {
+  const root = localStorage.getItem('anime_root')
+
+  if (!root) {
+    Load_Error.value = '请先到设置页选择番剧目录并点击刷新'
+    return
+  }
+
+  try {
+    Anime_List.value = await invoke<Anime[]>('load_anime_list', { root })
+    Load_Error.value = ''
+  } catch (error) {
+    Load_Error.value = '读取 anime.json 失败：' + String(error)
+  }
+}
+
+onMounted(() => {
+  Load_Anime_List()
+})
+
+// 长按逻辑
+const Selected_Card_Id = ref<number | null>(null)
+const Long_Press_Delay = 200 // 长按多少毫秒算选中
+
+let Long_Press_Timer: number | undefined
+let Is_Long_Press = false
+
+function On_Card_PointerDown(animeId: number) {
+  Is_Long_Press = false
+  window.clearTimeout(Long_Press_Timer)
+
+  Long_Press_Timer = window.setTimeout(() => {
+    Is_Long_Press = true
+    Selected_Card_Id.value = animeId
+  }, Long_Press_Delay)
+}
+
+function Cancel_Long_Press() {
+  window.clearTimeout(Long_Press_Timer)
+  Selected_Card_Id.value = null
+}
+
+function On_Card_Click(animeId: number) {
+  if (Is_Long_Press) {
+    Is_Long_Press = false
+    return
+  }
+  router.push('/anime/' + animeId)
+}
 </script>
 
 <template>
@@ -37,7 +120,10 @@ function On_Scroll() {
     <!-- 上半部：分类下拉框 + 历史记录 -->
     <header class="recommend-header">
       <div class="header-content">
-        <AppDropdown v-model="Selected_Category" :options="Categories" />
+        <div class="filter-group">
+          <AppDropdown v-model="Selected_Category" :options="Categories" />
+          <TagsDropdown v-model="Selected_Tags" />
+        </div>
 
         <button class="history-button" @click="router.push('/history')">
           <img :src="History_Icon" />
@@ -47,16 +133,18 @@ function On_Scroll() {
 
     <!-- 下半部：番剧卡片 -->
     <div ref="Scroll_Area" class="scroll-area" @scroll="On_Scroll">
+      <p v-if="Load_Error" class="load-error">{{ Load_Error }}</p>
       <div class="anime-grid">
-        <RouterLink v-for="anime in Filtered_Anime_List" :key="anime.id" :to="'/anime/' + anime.id" class="anime-card">
+        <article v-for="anime in Filtered_Anime_List" :key="anime.id" class="anime-card"
+          :class="{ selected: Selected_Card_Id === anime.id }" @pointerdown="On_Card_PointerDown(anime.id)"
+          @pointerup="Cancel_Long_Press" @pointerleave="Cancel_Long_Press" @pointercancel="Cancel_Long_Press"
+          @click="On_Card_Click(anime.id)" @contextmenu.prevent @dragstart.prevent>
           <div class="cover">{{ anime.title }}</div>
           <div class="card-body">
             <h2 class="anime-title">{{ anime.title }}</h2>
-            <p class="anime-description">{{ anime.description }}</p>
           </div>
-        </RouterLink>
+        </article>
       </div>
-
     </div>
 
   </section>
@@ -96,6 +184,13 @@ function On_Scroll() {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+}
+
+/* 分类下拉框 + 标签下拉框 */
+.filter-group {
+  display: flex;
+  align-items: center;
   gap: 12px;
 }
 
@@ -152,21 +247,38 @@ function On_Scroll() {
   gap: 16px;
 }
 
-/* 番剧卡片容器 */
+/* 番剧卡片 */
 .anime-card {
   display: block;
-  color: inherit;
-  text-decoration: none;
-  cursor: pointer;
-  max-width: 240px;
-}
-
-/* 番剧卡片样式 */
-.anime-card {
+  position: relative;
   overflow: hidden;
+  max-width: 240px;
   border: 1px solid #243128;
   border-radius: 12px;
   background: #18231a;
+  color: inherit;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 灰色选中蒙层 */
+.anime-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background: rgba(128, 128, 128, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.anime-card.selected::after {
+  opacity: 1;
 }
 
 /* 鼠标悬停卡片放大 */
@@ -201,5 +313,11 @@ function On_Scroll() {
   color: #9da899;
   font-size: 12px;
   line-height: 1.5;
+}
+
+/* 加载错误提示 */
+.load-error {
+  margin: 8px 0;
+  color: #d8a0a0;
 }
 </style>
