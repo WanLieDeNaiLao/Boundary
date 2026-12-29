@@ -8,4 +8,9 @@ export interface Anime {
   address: string
   episodeCount: number
   hasSpecial: boolean
+  covers: string[]
+}
+
+export interface Anime_Card extends Anime {
+  Cover_URL: string
 }

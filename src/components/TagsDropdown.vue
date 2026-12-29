@@ -74,10 +74,12 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* TagsDropdown.vue 样式 */
 .tags-dropdown {
   position: relative;
 }
 
+/* 下拉触发按钮样式 */
 .tags-trigger {
   display: flex;
   align-items: center;
@@ -95,16 +97,19 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+/* 下拉触发按钮悬停样式 */
 .tags-arrow {
   font-size: 16px;
   line-height: 1;
   transition: transform 0.2s ease;
 }
 
+/* 下拉触发按钮展开状态样式 */
 .tags-trigger.open .tags-arrow {
   transform: rotate(180deg);
 }
 
+/* 下拉菜单样式 */
 .tags-menu {
   position: absolute;
   top: calc(100% + 6px);
@@ -118,6 +123,7 @@ onBeforeUnmount(() => {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
+/* 下拉菜单选项样式 */
 .tags-option {
   display: flex;
   align-items: center;
@@ -136,10 +142,12 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+/* 下拉菜单选项悬停样式 */
 .tags-option:hover {
   background: #2a3a2c;
 }
 
+/* 下拉菜单选项选中样式 */
 .tags-check {
   display: flex;
   align-items: center;
@@ -155,6 +163,7 @@ onBeforeUnmount(() => {
   line-height: 1;
 }
 
+/* 下拉菜单选项选中状态样式 */
 .tags-check.checked {
   background: #3b4b38;
   border-color: #4f6b50;

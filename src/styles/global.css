@@ -49,3 +49,181 @@ select {
   color: inherit;
   -webkit-tap-highlight-color: transparent;
 }
+
+/* 设置转场时长 */
+::view-transition-group(anime-cover),
+::view-transition-old(anime-cover),
+::view-transition-new(anime-cover) {
+  animation-duration: 0.4s;
+  animation-timing-function: ease;
+}
+
+/* 整页其他部分：旧页淡出、新页淡入，与图片转场同步 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.6s;
+  animation-timing-function: ease;
+}
+
+/* 剧照放大/关闭 */
+::view-transition-group(anime-gallery),
+::view-transition-old(anime-gallery),
+::view-transition-new(anime-gallery) {
+  animation-duration: 0.4s;
+  animation-timing-function: ease;
+}
+
+/* 全局默认禁止鼠标选中文字或区域 */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 输入框仍需允许正常选择、编辑文字 */
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* 以后需要允许选中的区域：给元素加 class="selectable" */
+.selectable {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* 右侧内容区滚动条：与下拉菜单保持一致 */
+.scroll-area::-webkit-scrollbar,
+.detail-page::-webkit-scrollbar,
+.settings-page::-webkit-scrollbar {
+  width: 6px;
+}
+
+/* 隐藏滚动条按钮 */
+.scroll-area::-webkit-scrollbar-button,
+.detail-page::-webkit-scrollbar-button,
+.settings-page::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* 滚动条轨道透明 */
+.scroll-area::-webkit-scrollbar-track,
+.detail-page::-webkit-scrollbar-track,
+.settings-page::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 滚动条滑块颜色和圆角 */
+.scroll-area::-webkit-scrollbar-thumb,
+.detail-page::-webkit-scrollbar-thumb,
+.settings-page::-webkit-scrollbar-thumb {
+  background: #3b4b38;
+  border-radius: 999px;
+}
+
+/* 滚动条滑块悬停颜色 */
+.scroll-area::-webkit-scrollbar-thumb:hover,
+.detail-page::-webkit-scrollbar-thumb:hover,
+.settings-page::-webkit-scrollbar-thumb:hover {
+  background: #4f6b50;
+}
+
+/* 主页面上下切换的动画时长 */
+:root {
+  --page-switch-duration: 0.3s;
+}
+
+/* 主页面切换时，只有右侧内容区参与纵向滑动 */
+html.page-go-down .content,
+html.page-go-up .content {
+  view-transition-name: page-content;
+}
+
+/* 内容快照裁在右侧面板范围内，避免滑到侧栏上 */
+::view-transition-group(page-content) {
+  overflow: hidden;
+  border-radius: 16px;
+  animation-duration: var(--page-switch-duration);
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 侧栏和背景跟随轻微淡入淡出 */
+html.page-go-down::view-transition-old(root),
+html.page-go-down::view-transition-new(root),
+html.page-go-up::view-transition-old(root),
+html.page-go-up::view-transition-new(root) {
+  animation-duration: var(--page-switch-duration);
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 切到下方页面：旧页向上淡出，新页从下方淡入 */
+html.page-go-down::view-transition-old(page-content) {
+  animation: page-go-out-up var(--page-switch-duration) cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+html.page-go-down::view-transition-new(page-content) {
+  animation: page-go-in-from-down var(--page-switch-duration) cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+/* 切到上方页面：旧页向下淡出，新页从上方淡入 */
+html.page-go-up::view-transition-old(page-content) {
+  animation: page-go-out-down var(--page-switch-duration) cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+html.page-go-up::view-transition-new(page-content) {
+  animation: page-go-in-from-up var(--page-switch-duration) cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+/* 向下切换：旧页从原位置上移并淡出 */
+@keyframes page-go-out-up {
+  from {
+    transform: translateY(0);
+    opacity: 1;
+  }
+
+  to {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+}
+
+/* 向下切换：新页从下方上移并淡入 */
+@keyframes page-go-in-from-down {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* 向上切换：旧页从原位置下移并淡出 */
+@keyframes page-go-out-down {
+  from {
+    transform: translateY(0);
+    opacity: 1;
+  }
+
+  to {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+/* 向上切换：新页从上方下移并淡入 */
+@keyframes page-go-in-from-up {
+  from {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}

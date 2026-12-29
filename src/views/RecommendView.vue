@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onActivated, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { invoke } from '@tauri-apps/api/core'
-import type { Anime, AnimeTag } from '../types/anime'
+import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 import TagsDropdown from '../components/TagsDropdown.vue'
 import History_Icon from '../assets/icons/history.svg'
 import AppDropdown from '../components/AppDropdown.vue'
+import type { Anime, Anime_Card, AnimeTag } from '../types/anime'
+import AnimeCard from '../components/AnimeCard.vue'
+import { Opened_Anime, Opening_Anime_Id } from '../stores/openedAnime'
 
 const router = useRouter()
-const Anime_List = ref<Anime[]>([])
+const Anime_List = ref<Anime_Card[]>([])
 const Load_Error = ref('')
 
 // 以后加分类，只需要往这个数组里加字符串
@@ -55,10 +57,14 @@ const Is_Compact = ref(false)
 const Collapse_Progress = ref(0)
 const Collapse_Distance = 80 // 滚动多少距离后收缩上半部
 
+let Saved_Scroll_Top = 0
+
 function On_Scroll() {
   if (!Scroll_Area.value) return
 
   const top = Scroll_Area.value.scrollTop
+  Saved_Scroll_Top = top
+
   Collapse_Progress.value = Math.min(1, Math.max(0, top / Collapse_Distance))
   Is_Compact.value = top >= Collapse_Distance
 }
@@ -72,7 +78,20 @@ async function Load_Anime_List() {
   }
 
   try {
-    Anime_List.value = await invoke<Anime[]>('load_anime_list', { root })
+    const Anime_Data = await invoke<Anime[]>('load_anime_list', { root })
+
+    Anime_List.value = Anime_Data.map((anime) => {
+      const Covers = anime.covers ?? []
+      const Cover_Path =
+        Covers.length > 0
+          ? Covers[Math.floor(Math.random() * Covers.length)]
+          : ''
+
+      return {
+        ...anime,
+        Cover_URL: Cover_Path ? convertFileSrc(Cover_Path) : '',
+      }
+    })
     Load_Error.value = ''
   } catch (error) {
     Load_Error.value = '读取 anime.json 失败：' + String(error)
@@ -83,35 +102,42 @@ onMounted(() => {
   Load_Anime_List()
 })
 
-// 长按逻辑
-const Selected_Card_Id = ref<number | null>(null)
-const Long_Press_Delay = 200 // 长按多少毫秒算选中
+onActivated(() => {
+  if (!Scroll_Area.value) return
 
-let Long_Press_Timer: number | undefined
-let Is_Long_Press = false
+  Scroll_Area.value.scrollTop = Saved_Scroll_Top
+})
 
-function On_Card_PointerDown(animeId: number) {
-  Is_Long_Press = false
-  window.clearTimeout(Long_Press_Timer)
+async function On_Card_Open(animeId: number) {
+  if (Opening_Anime_Id.value !== null) return
 
-  Long_Press_Timer = window.setTimeout(() => {
-    Is_Long_Press = true
-    Selected_Card_Id.value = animeId
-  }, Long_Press_Delay)
-}
+  const Anime = Anime_List.value.find((anime) => anime.id === animeId)
+  if (!Anime) return
 
-function Cancel_Long_Press() {
-  window.clearTimeout(Long_Press_Timer)
-  Selected_Card_Id.value = null
-}
+  Opened_Anime.value = Anime
 
-function On_Card_Click(animeId: number) {
-  if (Is_Long_Press) {
-    Is_Long_Press = false
+  // 不支持 View Transitions 时直接跳转
+  if (typeof document.startViewTransition !== 'function') {
+    router.push('/anime/' + animeId)
     return
   }
-  router.push('/anime/' + animeId)
+
+  Opening_Anime_Id.value = animeId
+  await nextTick()
+
+  const Transition = document.startViewTransition(async () => {
+    await router.push('/anime/' + animeId)
+    await nextTick()
+    await nextTick()
+  })
+
+  try {
+    await Transition.finished
+  } finally {
+    Opening_Anime_Id.value = null
+  }
 }
+
 </script>
 
 <template>
@@ -135,15 +161,8 @@ function On_Card_Click(animeId: number) {
     <div ref="Scroll_Area" class="scroll-area" @scroll="On_Scroll">
       <p v-if="Load_Error" class="load-error">{{ Load_Error }}</p>
       <div class="anime-grid">
-        <article v-for="anime in Filtered_Anime_List" :key="anime.id" class="anime-card"
-          :class="{ selected: Selected_Card_Id === anime.id }" @pointerdown="On_Card_PointerDown(anime.id)"
-          @pointerup="Cancel_Long_Press" @pointerleave="Cancel_Long_Press" @pointercancel="Cancel_Long_Press"
-          @click="On_Card_Click(anime.id)" @contextmenu.prevent @dragstart.prevent>
-          <div class="cover">{{ anime.title }}</div>
-          <div class="card-body">
-            <h2 class="anime-title">{{ anime.title }}</h2>
-          </div>
-        </article>
+        <AnimeCard v-for="anime in Filtered_Anime_List" :key="anime.id" :anime="anime"
+          :opening="Opening_Anime_Id === anime.id" @open="On_Card_Open" />
       </div>
     </div>
 
@@ -245,74 +264,6 @@ function On_Card_Click(animeId: number) {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   gap: 16px;
-}
-
-/* 番剧卡片 */
-.anime-card {
-  display: block;
-  position: relative;
-  overflow: hidden;
-  max-width: 240px;
-  border: 1px solid #243128;
-  border-radius: 12px;
-  background: #18231a;
-  color: inherit;
-  cursor: pointer;
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-/* 灰色选中蒙层 */
-.anime-card::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  border-radius: inherit;
-  background: rgba(128, 128, 128, 0.45);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s ease;
-}
-
-.anime-card.selected::after {
-  opacity: 1;
-}
-
-/* 鼠标悬停卡片放大 */
-.cover {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  aspect-ratio: 3 / 4;
-  padding: 12px;
-  box-sizing: border-box;
-  background: linear-gradient(135deg, #2c592d, #1d3a25);
-  color: #e7eee0;
-  font-size: 18px;
-  font-weight: bold;
-  text-align: center;
-}
-
-/* 卡片内容区域 */
-.card-body {
-  padding: 10px 12px 12px;
-}
-
-/* 番剧标题和描述 */
-.anime-title {
-  margin: 0 0 6px;
-  font-size: 16px;
-}
-
-/* 番剧描述 */
-.anime-description {
-  margin: 0;
-  color: #9da899;
-  font-size: 12px;
-  line-height: 1.5;
 }
 
 /* 加载错误提示 */

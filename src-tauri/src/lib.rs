@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use tauri::Manager;
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -13,6 +14,8 @@ struct Anime {
     address: String,
     episode_count: usize,
     has_special: bool,
+    #[serde(default)]
+    covers: Vec<String>,
 }
 
 // 把 "1-夯" 这种名字的前缀去掉
@@ -110,6 +113,34 @@ fn collect_mp4_files(dir: &Path, files: &mut Vec<PathBuf>) -> Result<(), String>
     Ok(())
 }
 
+// 递归收集所有 cover_*.jpg，保存绝对路径
+fn collect_covers(dir: &Path, covers: &mut Vec<String>) -> Result<(), String> {
+    let entries = fs::read_dir(dir).map_err(|e| format!("读取目录失败 {}: {e}", dir.display()))?;
+
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("读取目录项失败 {}: {e}", dir.display()))?;
+        let path = entry.path();
+
+        if path.is_dir() {
+            collect_covers(&path, covers)?;
+            continue;
+        }
+
+        if !path.is_file() {
+            continue;
+        }
+
+        let ext = path.extension().unwrap_or_default().to_string_lossy();
+        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+
+        if ext.eq_ignore_ascii_case("jpg") && stem.starts_with("cover_") {
+            covers.push(path.to_string_lossy().into_owned());
+        }
+    }
+
+    Ok(())
+}
+
 // 找 PotPlayer 的安装位置
 fn find_potplayer() -> Option<PathBuf> {
     [
@@ -143,6 +174,10 @@ fn collect_from_tag(
 
         let (episode_count, has_special) = count_episodes(&item_dir)?;
 
+        let mut covers = Vec::new();
+        collect_covers(&item_dir, &mut covers)?;
+        covers.sort();
+
         list.push(Anime {
             id: list.len() + 1,
             title,
@@ -151,6 +186,7 @@ fn collect_from_tag(
             address: item_dir.to_string_lossy().into_owned(),
             episode_count,
             has_special,
+            covers,
         });
     }
 
@@ -234,8 +270,15 @@ fn scan_anime(root: String) -> Result<usize, String> {
 }
 
 #[tauri::command]
-fn load_anime_list(root: String) -> Result<Vec<Anime>, String> {
-    let path = Path::new(&root).join("anime.json");
+fn load_anime_list(app: tauri::AppHandle, root: String) -> Result<Vec<Anime>, String> {
+    let root_path = Path::new(&root);
+
+    app.asset_protocol_scope()
+        .allow_directory(root_path, true)
+        .map_err(|e| format!("授权图片目录失败：{e}"))?;
+
+    let path = root_path.join("anime.json");
+
     let text =
         fs::read_to_string(&path).map_err(|e| format!("读取 {} 失败：{e}", path.display()))?;
 

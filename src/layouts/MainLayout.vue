@@ -7,8 +7,48 @@ const Interface_Buttons = [
   { name: '我的', icon: Setting_Off, selectedIcon: Setting_On, path: '/settings' },
 ]
 
+import { nextTick } from 'vue'
+
 const route = useRoute()
 const router = useRouter()
+
+// 五个主页面在侧栏中的上下顺序
+const Page_Order = ['/search', '/recommend', '/schedule', '/favorites', '/settings']
+
+async function Go_Page(Path: string) {
+  if (route.path === Path) return
+
+  const From_Index = Page_Order.indexOf(route.path)
+  const To_Index = Page_Order.indexOf(Path)
+
+  // 不在五个主页面之间或浏览器不支持时，普通跳转
+  if (
+    From_Index === -1 ||
+    To_Index === -1 ||
+    typeof document.startViewTransition !== 'function'
+  ) {
+    router.push(Path)
+    return
+  }
+
+  // 目标页在下方：向上切换；目标页在上方：向下切换
+  const Direction_Class =
+    To_Index > From_Index ? 'page-go-down' : 'page-go-up'
+
+  document.documentElement.classList.add(Direction_Class)
+  await nextTick()
+
+  const Transition = document.startViewTransition(async () => {
+    await router.push(Path)
+    await nextTick()
+  })
+
+  try {
+    await Transition.finished
+  } finally {
+    document.documentElement.classList.remove(Direction_Class)
+  }
+}
 
 import Search_Icon from '../assets/icons/search.svg'
 import Recommend_On from '../assets/icons/recommend_on.svg'
@@ -20,6 +60,8 @@ import Setting_On from '../assets/icons/setting_on.svg'
 import Setting_Off from '../assets/icons/setting_off.svg'
 
 import { useRoute, useRouter } from 'vue-router'
+
+
 </script>
 
 
@@ -30,7 +72,7 @@ import { useRoute, useRouter } from 'vue-router'
     <aside class="sidebar">
 
       <!-- 搜索按钮 -->
-      <button class="search-button" @click="router.push('/search')">
+      <button class="search-button" @click="Go_Page('/search')">
         <img :src="Search_Icon" :alt="Search_Button" />
       </button>
 
@@ -38,7 +80,7 @@ import { useRoute, useRouter } from 'vue-router'
       <!-- 其他按钮 -->
       <div class="sidebar-buttons">
         <button v-for="btn in Interface_Buttons" :key="btn.name" class="sidebar-button"
-          :class="{ selected: route.path === btn.path }" @click="router.push(btn.path)">
+          :class="{ selected: route.path === btn.path }" @click="Go_Page(btn.path)">
           <img :src="route.path === btn.path ? btn.selectedIcon : btn.icon" :alt="btn.name" />
           <span class="sidebar-label">{{ btn.name }}</span>
         </button>
@@ -48,7 +90,11 @@ import { useRoute, useRouter } from 'vue-router'
 
     <!-- 右侧按钮栏目 -->
     <main class="content">
-      <RouterView />
+      <RouterView v-slot="{ Component }">
+        <KeepAlive include="RecommendView,SearchView">
+          <component :is="Component" />
+        </KeepAlive>
+      </RouterView>
     </main>
 
   </div>
@@ -188,4 +234,3 @@ import { useRoute, useRouter } from 'vue-router'
   overscroll-behavior: contain;
 }
 </style>
-
